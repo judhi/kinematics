@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3-DOF RRR Robot Kinematics Simulator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js for 3D Visualization -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Custom subtle scrollbars and range sliders for engineering precision */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #334155;
+    }
+    html:not(.dark) input[type="range"]::-webkit-slider-runnable-track {
+      background: #cbd5e1;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      height: 16px;
+      width: 16px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    html:not(.dark) input[type="range"]::-webkit-slider-thumb {
+      background: #0284c7;
+      border: 2px solid #ffffff;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-sky-500 selection:text-white transition-colors duration-200">
+  <!-- Main Application Shell -->
+  <div class="min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+    <!-- Top Header Bar -->
+    <header class="border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-20">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
+          <!-- Robotic Arm SVG Icon -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M8 20v-4l4-4 5 2 3-5M12 12a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm5 2a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">3-DOF RRR Robot Kinematics</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Forward &amp; Inverse Kinematics with Joint Twists (Z-Up 3D Space)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Workspace Envelope Toggle -->
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/70 text-xs font-medium cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
+          <input type="checkbox" id="toggleWorkspace" checked class="rounded text-sky-500 focus:ring-sky-500 bg-slate-700 border-slate-600" />
+          <span>Workspace Envelope</span>
+        </label>
+
+        <!-- Reset Button -->
+        <button id="btnReset" type="button" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Reset Defaults</span>
+        </button>
+
+        <!-- Theme Toggle Button -->
+        <button id="btnTheme" type="button" title="Toggle Light/Dark Mode" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="iconSun" class="w-4 h-4 text-amber-400 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="iconMoon" class="w-4 h-4 text-slate-700 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <div class="flex-1 flex flex-col lg:flex-row lg:overflow-hidden">
+      <!-- Left Sidebar: Controls -->
+      <aside class="w-full lg:w-[400px] xl:w-[430px] border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 flex flex-col lg:overflow-y-auto p-4 gap-4 shrink-0">
+        
+        <!-- Mode Switcher Tabs -->
+        <div class="p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 grid grid-cols-2 gap-1 border border-slate-200 dark:border-slate-700/70">
+          <button id="tabIK" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm">
+            Inverse Kinematics (IK)
+          </button>
+          <button id="tabFK" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200">
+            Forward Kinematics (FK)
+          </button>
+        </div>
+
+        <!-- Mode A: Inverse Kinematics Target Controls -->
+        <section id="panelIK" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+              Target End-Effector Position
+            </h2>
+            <span class="text-[11px] font-mono text-slate-400">meters</span>
+          </div>
+
+          <!-- X Target -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderX" class="font-medium text-slate-700 dark:text-slate-300">Target X</label>
+              <input id="inputX" type="number" step="0.05" value="1.00" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderX" type="range" min="-2.5" max="2.5" step="0.01" value="1.0" class="w-full" />
+          </div>
+
+          <!-- Y Target -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderY" class="font-medium text-slate-700 dark:text-slate-300">Target Y</label>
+              <input id="inputY" type="number" step="0.05" value="-0.50" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderY" type="range" min="-2.5" max="2.5" step="0.01" value="-0.5" class="w-full" />
+          </div>
+
+          <!-- Z Target -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderZ" class="font-medium text-slate-700 dark:text-slate-300">Target Z</label>
+              <input id="inputZ" type="number" step="0.05" value="1.50" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderZ" type="range" min="-1.0" max="3.0" step="0.01" value="1.5" class="w-full" />
+          </div>
+        </section>
+
+        <!-- Mode B: Forward Kinematics Joint Angle Controls -->
+        <section id="panelFK" class="hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+              Joint Angles (θ₁, θ₂, θ₃)
+            </h2>
+            <span class="text-[11px] font-mono text-slate-400">degrees</span>
+          </div>
+
+          <!-- Theta 1 -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderTheta1" class="font-medium text-slate-700 dark:text-slate-300">θ₁ (Base Rotation)</label>
+              <input id="inputTheta1" type="number" step="1" value="-26.57" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderTheta1" type="range" min="-180" max="180" step="0.5" value="-26.57" class="w-full" />
+          </div>
+
+          <!-- Theta 2 -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderTheta2" class="font-medium text-slate-700 dark:text-slate-300">θ₂ (Shoulder Angle)</label>
+              <input id="inputTheta2" type="number" step="1" value="5.77" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderTheta2" type="range" min="-180" max="180" step="0.5" value="5.77" class="w-full" />
+          </div>
+
+          <!-- Theta 3 -->
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-xs">
+              <label for="sliderTheta3" class="font-medium text-slate-700 dark:text-slate-300">θ₃ (Elbow Angle)</label>
+              <input id="inputTheta3" type="number" step="1" value="56.25" class="w-20 px-2 py-0.5 text-right font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <input id="sliderTheta3" type="range" min="-180" max="180" step="0.5" value="56.25" class="w-full" />
+          </div>
+        </section>
+
+        <!-- Robot Geometry & Twist Parameters -->
+        <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Robot Parameters</h2>
+            <span class="text-[11px] font-mono text-slate-400">Links &amp; Twists</span>
+          </div>
+
+          <!-- Link Lengths Grid -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="space-y-1">
+              <label for="inputL1" class="block text-[11px] font-medium text-red-500 dark:text-red-400">Link 1 (l₁)</label>
+              <input id="inputL1" type="number" min="0.1" max="3" step="0.1" value="1.0" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="inputL2" class="block text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Link 2 (l₂)</label>
+              <input id="inputL2" type="number" min="0.1" max="3" step="0.1" value="1.0" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="inputL3" class="block text-[11px] font-medium text-blue-600 dark:text-blue-400">Link 3 (l₃)</label>
+              <input id="inputL3" type="number" min="0.1" max="3" step="0.1" value="0.5" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+          </div>
+
+          <!-- Joint Twists Grid (in degrees) -->
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div class="space-y-1">
+              <label for="inputAlpha1" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Twist α₁ (°)</label>
+              <input id="inputAlpha1" type="number" min="-180" max="180" step="5" value="-90" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="inputAlpha2" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Twist α₂ (°)</label>
+              <input id="inputAlpha2" type="number" min="-180" max="180" step="5" value="0" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="inputAlpha3" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400">Twist α₃ (°)</label>
+              <input id="inputAlpha3" type="number" min="-180" max="180" step="5" value="0" class="w-full px-2 py-1 font-mono text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Real-Time Kinematics Readout & Validation Panel -->
+        <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Validation &amp; State Readout</h2>
+            <span id="readoutError" class="text-[11px] font-mono text-slate-400">Err: 0.000000</span>
+          </div>
+
+          <!-- Validation Status Banner -->
+          <div id="validationBanner" class="p-2.5 rounded-lg border text-xs font-medium flex items-start gap-2 bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+            <svg id="validationIconOk" class="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <svg id="validationIconErr" class="w-4 h-4 shrink-0 mt-0.5 text-rose-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="validationText">Solution is valid! End-effector matches the target.</span>
+          </div>
+
+          <!-- Solved Joint Angles Table -->
+          <div class="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-xs">
+            <div class="bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1.5 font-semibold text-slate-600 dark:text-slate-300 grid grid-cols-3">
+              <span>Joint</span>
+              <span class="text-right">Radians</span>
+              <span class="text-right">Degrees</span>
+            </div>
+            <div class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11px] bg-white dark:bg-slate-900">
+              <div class="px-2.5 py-1.5 grid grid-cols-3">
+                <span class="font-sans font-medium text-slate-700 dark:text-slate-300">θ₁ (Base)</span>
+                <span id="outTheta1Rad" class="text-right text-sky-600 dark:text-sky-400">-0.4636</span>
+                <span id="outTheta1Deg" class="text-right">-26.57°</span>
+              </div>
+              <div class="px-2.5 py-1.5 grid grid-cols-3">
+                <span class="font-sans font-medium text-slate-700 dark:text-slate-300">θ₂ (Shoulder)</span>
+                <span id="outTheta2Rad" class="text-right text-sky-600 dark:text-sky-400">0.1007</span>
+                <span id="outTheta2Deg" class="text-right">5.77°</span>
+              </div>
+              <div class="px-2.5 py-1.5 grid grid-cols-3">
+                <span class="font-sans font-medium text-slate-700 dark:text-slate-300">θ₃ (Elbow)</span>
+                <span id="outTheta3Rad" class="text-right text-sky-600 dark:text-sky-400">0.9818</span>
+                <span id="outTheta3Deg" class="text-right">56.25°</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cartesian Coordinates Comparison -->
+          <div class="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-xs">
+            <div class="bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1.5 font-semibold text-slate-600 dark:text-slate-300 grid grid-cols-4">
+              <span>Point</span>
+              <span class="text-right">X</span>
+              <span class="text-right">Y</span>
+              <span class="text-right">Z</span>
+            </div>
+            <div class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11px] bg-white dark:bg-slate-900">
+              <div class="px-2.5 py-1.5 grid grid-cols-4">
+                <span class="font-sans font-medium text-orange-600 dark:text-orange-400">Target</span>
+                <span id="outTargetX" class="text-right">1.000</span>
+                <span id="outTargetY" class="text-right">-0.500</span>
+                <span id="outTargetZ" class="text-right">1.500</span>
+              </div>
+              <div class="px-2.5 py-1.5 grid grid-cols-4">
+                <span class="font-sans font-medium text-purple-600 dark:text-purple-400">Actual EE</span>
+                <span id="outActualX" class="text-right">1.000</span>
+                <span id="outActualY" class="text-right">-0.500</span>
+                <span id="outActualZ" class="text-right">1.500</span>
+              </div>
+              <div class="px-2.5 py-1.5 grid grid-cols-4">
+                <span class="font-sans font-medium text-emerald-600 dark:text-emerald-400">Joint 2</span>
+                <span id="outJ2X" class="text-right">0.890</span>
+                <span id="outJ2Y" class="text-right">-0.445</span>
+                <span id="outJ2Z" class="text-right">1.101</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Viewport: Interactive 3D Canvas & Overlay Legend -->
+      <main class="flex-1 relative min-h-[440px] lg:min-h-0 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+        <!-- Three.js Canvas Container -->
+        <div id="canvasContainer" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+        <!-- Floating Top-Left Legend Overlay -->
+        <div class="absolute top-3 left-3 pointer-events-none bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 shadow-lg text-xs space-y-1.5 max-w-[240px]">
+          <div class="font-bold text-slate-800 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-1 mb-1">
+            3D Robot Configuration
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-1.5 rounded-full bg-red-500 inline-block"></span>
+            <span class="text-slate-600 dark:text-slate-300">Link 1 (Base → Joint 1)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span class="text-slate-600 dark:text-slate-300">Link 2 (Joint 1 → Joint 2)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-1.5 rounded-full bg-blue-500 inline-block"></span>
+            <span class="text-slate-600 dark:text-slate-300">Link 3 (Joint 2 → EE)</span>
+          </div>
+          <div class="flex items-center gap-2 pt-0.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block"></span>
+            <span class="text-slate-600 dark:text-slate-300">Target Position</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block"></span>
+            <span class="text-slate-600 dark:text-slate-300">End-Effector (EE)</span>
+          </div>
+          <div class="pt-1 border-t border-slate-200 dark:border-slate-800 flex items-center gap-3 font-mono text-[10px]">
+            <span class="text-red-500 font-bold">+X</span>
+            <span class="text-emerald-500 font-bold">+Y</span>
+            <span class="text-blue-500 font-bold">+Z (Up)</span>
+          </div>
+        </div>
+
+        <!-- Floating Bottom-Right Camera Controls Hint & View Presets -->
+        <div class="absolute bottom-3 right-3 flex flex-wrap items-center gap-2">
+          <div class="hidden sm:flex items-center gap-1.5 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500 dark:text-slate-400 shadow">
+            <span>Drag: Orbit</span>
+            <span>•</span>
+            <span>Right-Drag: Pan</span>
+            <span>•</span>
+            <span>Scroll: Zoom</span>
+          </div>
+          <button id="btnResetCam" type="button" class="bg-white/90 dark:bg-slate-900/90 hover:bg-white dark:hover:bg-slate-800 backdrop-blur-md border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium shadow transition">
+            Reset View
+          </button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. EXACT KINEMATICS IMPLEMENTATION (Ported directly from Python script)
+     * ============================================================================
+     */
+
+    const degToRad = (deg) => (deg * Math.PI) / 180.0;
+    const radToDeg = (rad) => (rad * 180.0) / Math.PI;
+
+    /**
+     * Computes the forward kinematics for a 3-DOF RRR robot with twists.
+     * Returns all intermediate joint positions and the end-effector position.
+     */
+    function forward_kinematics_3dof_rrr(theta1, theta2, theta3, l1, l2, l3, alpha1, alpha2, alpha3) {
+      // Base position (origin)
+      const x0 = 0, y0 = 0, z0 = 0;
+
+      // Link 1 end (fixed base at origin)
+      const x1 = 0, y1 = 0, z1 = l1;
+
+      // Link 2 end (Joint 1 to Joint 2)
+      const x2 = x1 + l2 * Math.cos(theta1) * Math.cos(theta2 + alpha2);
+      const y2 = y1 + l2 * Math.sin(theta1) * Math.cos(theta2 + alpha2);
+      const z2 = z1 + l2 * Math.sin(theta2 + alpha2);
+
+      // Link 3 end (Joint 2 to End-effector)
+      const x3 = x2 + l3 * Math.cos(theta1) * Math.cos(theta2 + theta3 + alpha3);
+      const y3 = y2 + l3 * Math.sin(theta1) * Math.cos(theta2 + theta3 + alpha3);
+      const z3 = z2 + l3 * Math.sin(theta2 + theta3 + alpha3);
+
+      return {
+        p0: { x: x0, y: y0, z: z0 },
+        p1: { x: x1, y: y1, z: z1 },
+        p2: { x: x2, y: y2, z: z2 },
+        p3: { x: x3, y: y3, z: z3 },
+      };
+    }
+
+    /**
+     * Solves inverse kinematics for a 3-DOF RRR robot in 3D space with configurable joint twists.
+     * Ensures the end-effector reaches the target position exactly (Elbow-up configuration).
+     */
+    function inverse_kinematics_3dof_rrr(x_target, y_target, z_target, l1, l2, l3, alpha1, alpha2, alpha3) {
+      // Solve for theta1 (base rotation)
+      const theta1 = Math.atan2(y_target, x_target);
+
+      // Transform the target to the arm's operational plane
+      const r_xy = Math.hypot(x_target, y_target); // Distance in xy-plane
+      const z_plane = z_target - l1;               // Adjust for Link 1's height
+      const r = Math.hypot(r_xy, z_plane);         // Effective distance from Joint 1 to target
+
+      // Check reachability (with tiny epsilon for floating-point boundary stability)
+      const eps = 1e-9;
+      if (r > l2 + l3 + eps || r < Math.abs(l2 - l3) - eps) {
+        throw new Error("Target is outside the robot's reachable workspace.");
+      }
+
+      // Solve for theta3 (elbow angle) using the law of cosines
+      let cos_theta3 = (r * r - l2 * l2 - l3 * l3) / (2 * l2 * l3);
+      cos_theta3 = Math.max(-1.0, Math.min(1.0, cos_theta3)); // Clamp to [-1, 1]
+      let theta3 = Math.acos(cos_theta3); // Elbow-up configuration
+
+      // Solve for theta2 (shoulder angle) using trigonometry
+      const k1 = l2 + l3 * Math.cos(theta3);
+      const k2 = l3 * Math.sin(theta3);
+      const phi = Math.atan2(z_plane, r_xy);
+      let theta2 = phi - Math.atan2(k2, k1);
+
+      // Adjust for joint twists
+      theta2 -= alpha2;
+      theta3 -= alpha3;
+
+      return { theta1, theta2, theta3 };
+    }
+
+    /**
+     * Validates that the forward kinematics of the solution matches the target position.
+     */
+    function validate_solution(x_target, y_target, z_target, theta1, theta2, theta3, l1, l2, l3, alpha1, alpha2, alpha3) {
+      const fk = forward_kinematics_3dof_rrr(theta1, theta2, theta3, l1, l2, l3, alpha1, alpha2, alpha3);
+      const { x: x_end, y: y_end, z: z_end } = fk.p3;
+      const error = Math.hypot(x_end - x_target, y_end - y_target, z_end - z_target);
+      const isValid = error < 1e-6;
+      return {
+        isValid,
+        error,
+        message: isValid
+          ? "Solution is valid! End-effector matches the target."
+          : `Solution is not exact. Error: ${error.toFixed(6)}`,
+      };
+    }
+
+    /**
+     * ============================================================================
+     * 2. APPLICATION STATE & DEFAULTS (Matching Python __main__ example)
+     * ============================================================================
+     */
+    const DEFAULTS = {
+      l1: 1.0,
+      l2: 1.0,
+      l3: 0.5,
+      alpha1Deg: -90,
+      alpha2Deg: 0,
+      alpha3Deg: 0,
+      targetX: 1.0,
+      targetY: -0.5,
+      targetZ: 1.5,
+    };
+
+    const state = {
+      mode: 'IK', // 'IK' or 'FK'
+      l1: DEFAULTS.l1,
+      l2: DEFAULTS.l2,
+      l3: DEFAULTS.l3,
+      alpha1Deg: DEFAULTS.alpha1Deg,
+      alpha2Deg: DEFAULTS.alpha2Deg,
+      alpha3Deg: DEFAULTS.alpha3Deg,
+      targetX: DEFAULTS.targetX,
+      targetY: DEFAULTS.targetY,
+      targetZ: DEFAULTS.targetZ,
+      theta1: 0,
+      theta2: 0,
+      theta3: 0,
+      isReachable: true,
+      errorMsg: '',
+      validation: { isValid: true, error: 0, message: '' },
+      fkPositions: null,
+    };
+
+    /**
+     * ============================================================================
+     * 3. THREE.JS 3D SCENE SETUP (Z-Up Coordinate Mapping)
+     * ============================================================================
+     * Note on coordinate mapping:
+     * Python matplotlib uses Z-up: (X, Y, Z).
+     * Three.js default camera/grid is Y-up. To ensure intuitive orbit controls and
+     * exact visual parity with Python's Z-up plot, we map robot (x, y, z) -> Three.js (x, z, -y)
+     * inside a dedicated robotGroup, and build custom X (Red), Y (Green), Z-Up (Blue) axes!
+     */
+    function robotToThree(p) {
+      return new THREE.Vector3(p.x, p.z, -p.y);
+    }
+
+    let scene, camera, renderer, robotGroup, workspaceGroup;
+    let link1Mesh, link2Mesh, link3Mesh;
+    let joint0Mesh, joint1Mesh, joint2Mesh, eeMesh, targetMesh;
+    let outerSphereMesh, innerSphereMesh;
+
+    // Orbit camera state
+    const camOrbit = {
+      spherical: new THREE.Spherical(4.2, Math.PI / 3.1, Math.PI / 4),
+      target: new THREE.Vector3(0.3, 0.9, 0.2),
+      isDragging: false,
+      isPanning: false,
+      prevX: 0,
+      prevY: 0,
+    };
+
+    function initThreeJS() {
+      const container = document.getElementById('canvasContainer');
+      const width = container.clientWidth || 600;
+      const height = container.clientHeight || 500;
+
+      scene = new THREE.Scene();
+      updateSceneBackground();
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.05, 100);
+      updateCameraTransform();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight1.position.set(5, 10, 7);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0x94a3b8, 0.4);
+      dirLight2.position.set(-5, -4, -5);
+      scene.add(dirLight2);
+
+      // Ground Grid (Z = 0 plane -> Three.js Y = 0 plane)
+      const gridHelper = new THREE.GridHelper(6, 24, 0x475569, 0x334155);
+      gridHelper.material.opacity = 0.28;
+      gridHelper.material.transparent = true;
+      scene.add(gridHelper);
+
+      // Custom Z-Up Coordinate Axes at Origin
+      buildZUpAxes();
+
+      // Robot Assembly Group
+      robotGroup = new THREE.Group();
+      scene.add(robotGroup);
+
+      // Base pedestal disc
+      const basePedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.22, 0.06, 32),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 })
+      );
+      basePedestal.position.set(0, 0.03, 0);
+      robotGroup.add(basePedestal);
+
+      // Link Cylinders (unit height = 1, scaled and oriented dynamically)
+      const linkGeo = new THREE.CylinderGeometry(0.036, 0.036, 1, 20);
+      link1Mesh = new THREE.Mesh(linkGeo, new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.2 }));
+      link2Mesh = new THREE.Mesh(linkGeo, new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.2 }));
+      link3Mesh = new THREE.Mesh(linkGeo, new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.35, metalness: 0.2 }));
+      robotGroup.add(link1Mesh, link2Mesh, link3Mesh);
+
+      // Joint Spheres
+      const jointGeo = new THREE.SphereGeometry(0.062, 24, 24);
+      joint0Mesh = new THREE.Mesh(jointGeo, new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }));
+      joint1Mesh = new THREE.Mesh(jointGeo, new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.3 }));
+      joint2Mesh = new THREE.Mesh(jointGeo, new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.3 }));
+      robotGroup.add(joint0Mesh, joint1Mesh, joint2Mesh);
+
+      // End-Effector Sphere (Purple, matching Python scatter color="purple")
+      eeMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.072, 24, 24),
+        new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x581c87, emissiveIntensity: 0.35, roughness: 0.25 })
+      );
+      robotGroup.add(eeMesh);
+
+      // Target Marker (Orange, matching Python scatter color="orange")
+      targetMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.082, 24, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xc2410c,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.85,
+          roughness: 0.2,
+        })
+      );
+      // Wireframe halo around target so overlapping EE + Target are both clearly visible
+      const targetHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true, transparent: true, opacity: 0.45 })
+      );
+      targetMesh.add(targetHalo);
+      robotGroup.add(targetMesh);
+
+      // Workspace Envelope Group (centered at Joint 1 = (0, 0, l1))
+      workspaceGroup = new THREE.Group();
+      scene.add(workspaceGroup);
+
+      outerSphereMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 36, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.08,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const outerWire = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 24, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.14 })
+      );
+      outerSphereMesh.add(outerWire);
+
+      innerSphereMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 24, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0xf43f5e,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.18,
+        })
+      );
+
+      workspaceGroup.add(outerSphereMesh, innerSphereMesh);
+
+      setupOrbitControls(container);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function buildZUpAxes() {
+      const axisLen = 2.6;
+      const axesGroup = new THREE.Group();
+
+      // +X Axis (Red) -> Three.js +X
+      const xMat = new THREE.LineBasicMaterial({ color: 0xef4444 });
+      const xGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.002, 0), new THREE.Vector3(axisLen, 0.002, 0)]);
+      axesGroup.add(new THREE.Line(xGeo, xMat));
+
+      // +Y Axis (Green) -> Three.js -Z
+      const yMat = new THREE.LineBasicMaterial({ color: 0x10b981 });
+      const yGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.002, 0), new THREE.Vector3(0, 0.002, -axisLen)]);
+      axesGroup.add(new THREE.Line(yGeo, yMat));
+
+      // +Z Axis (Blue, Vertical Up) -> Three.js +Y
+      const zMat = new THREE.LineBasicMaterial({ color: 0x3b82f6 });
+      const zGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, axisLen, 0)]);
+      axesGroup.add(new THREE.Line(zGeo, zMat));
+
+      scene.add(axesGroup);
+    }
+
+    function updateSceneBackground() {
+      if (!scene) return;
+      const isDark = document.documentElement.classList.contains('dark');
+      scene.background = new THREE.Color(isDark ? 0x020617 : 0xf1f5f9);
+    }
+
+    /**
+     * Positions and orients a cylinder mesh between two 3D points.
+     */
+    function alignCylinderBetweenPoints(mesh, startVec, endVec) {
+      const diff = new THREE.Vector3().subVectors(endVec, startVec);
+      const length = diff.length();
+      if (length < 1e-6) {
+        mesh.visible = false;
+        return;
+      }
+      mesh.visible = true;
+      mesh.scale.set(1, length, 1);
+      mesh.position.copy(startVec).addScaledVector(diff, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.normalize());
+    }
+
+    function update3DScene() {
+      if (!scene || !state.fkPositions) return;
+
+      const { p0, p1, p2, p3 } = state.fkPositions;
+      const v0 = robotToThree(p0);
+      const v1 = robotToThree(p1);
+      const v2 = robotToThree(p2);
+      const v3 = robotToThree(p3);
+      const vTarget = robotToThree({ x: state.targetX, y: state.targetY, z: state.targetZ });
+
+      // Update Link Cylinders
+      alignCylinderBetweenPoints(link1Mesh, v0, v1);
+      alignCylinderBetweenPoints(link2Mesh, v1, v2);
+      alignCylinderBetweenPoints(link3Mesh, v2, v3);
+
+      // Update Joints & End-Effector
+      joint0Mesh.position.copy(v0);
+      joint1Mesh.position.copy(v1);
+      joint2Mesh.position.copy(v2);
+      eeMesh.position.copy(v3);
+
+      // Update Target Marker
+      targetMesh.position.copy(vTarget);
+
+      // Update Workspace Envelope centered at Joint 1 (0, 0, l1)
+      const showWorkspace = document.getElementById('toggleWorkspace').checked;
+      workspaceGroup.visible = showWorkspace;
+      if (showWorkspace) {
+        workspaceGroup.position.copy(v1);
+        const rOuter = state.l2 + state.l3;
+        const rInner = Math.abs(state.l2 - state.l3);
+
+        outerSphereMesh.scale.setScalar(Math.max(0.01, rOuter));
+        if (rInner > 0.01) {
+          innerSphereMesh.visible = true;
+          innerSphereMesh.scale.setScalar(rInner);
+        } else {
+          innerSphereMesh.visible = false;
+        }
+      }
+    }
+
+    /**
+     * Custom Orbit, Pan & Zoom Controls (Mouse + Touch friendly)
+     */
+    function updateCameraTransform() {
+      if (!camera) return;
+      const offset = new THREE.Vector3().setFromSpherical(camOrbit.spherical);
+      camera.position.copy(camOrbit.target).add(offset);
+      camera.lookAt(camOrbit.target);
+    }
+
+    function setupOrbitControls(domElement) {
+      domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      domElement.addEventListener('mousedown', (e) => {
+        if (e.button === 2 || e.shiftKey) {
+          camOrbit.isPanning = true;
+        } else {
+          camOrbit.isDragging = true;
+        }
+        camOrbit.prevX = e.clientX;
+        camOrbit.prevY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!camOrbit.isDragging && !camOrbit.isPanning) return;
+        const dx = e.clientX - camOrbit.prevX;
+        const dy = e.clientY - camOrbit.prevY;
+        camOrbit.prevX = e.clientX;
+        camOrbit.prevY = e.clientY;
+
+        if (camOrbit.isDragging) {
+          camOrbit.spherical.theta -= dx * 0.008;
+          camOrbit.spherical.phi -= dy * 0.008;
+          camOrbit.spherical.phi = Math.max(0.08, Math.min(Math.PI - 0.08, camOrbit.spherical.phi));
+        } else if (camOrbit.isPanning) {
+          const panSpeed = 0.002 * camOrbit.spherical.radius;
+          const right = new THREE.Vector3();
+          const up = new THREE.Vector3();
+          camera.matrix.extractBasis(right, up, new THREE.Vector3());
+          camOrbit.target.addScaledVector(right, -dx * panSpeed);
+          camOrbit.target.addScaledVector(up, dy * panSpeed);
+        }
+        updateCameraTransform();
+      });
+
+      window.addEventListener('mouseup', () => {
+        camOrbit.isDragging = false;
+        camOrbit.isPanning = false;
+      });
+
+      domElement.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          camOrbit.spherical.radius *= e.deltaY > 0 ? 1.08 : 0.92;
+          camOrbit.spherical.radius = Math.max(1.0, Math.min(20.0, camOrbit.spherical.radius));
+          updateCameraTransform();
+        },
+        { passive: false }
+      );
+
+      // Touch support for mobile/tablet
+      let prevTouchDist = 0;
+      domElement.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length === 1) {
+            camOrbit.isDragging = true;
+            camOrbit.prevX = e.touches[0].clientX;
+            camOrbit.prevY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            camOrbit.isDragging = false;
+            prevTouchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+          }
+        },
+        { passive: true }
+      );
+
+      domElement.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches.length === 1 && camOrbit.isDragging) {
+            const dx = e.touches[0].clientX - camOrbit.prevX;
+            const dy = e.touches[0].clientY - camOrbit.prevY;
+            camOrbit.prevX = e.touches[0].clientX;
+            camOrbit.prevY = e.touches[0].clientY;
+            camOrbit.spherical.theta -= dx * 0.008;
+            camOrbit.spherical.phi -= dy * 0.008;
+            camOrbit.spherical.phi = Math.max(0.08, Math.min(Math.PI - 0.08, camOrbit.spherical.phi));
+            updateCameraTransform();
+          } else if (e.touches.length === 2) {
+            const dist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            if (prevTouchDist > 0) {
+              const scale = prevTouchDist / dist;
+              camOrbit.spherical.radius = Math.max(1.0, Math.min(20.0, camOrbit.spherical.radius * scale));
+              updateCameraTransform();
+            }
+            prevTouchDist = dist;
+          }
+        },
+        { passive: true }
+      );
+
+      domElement.addEventListener('touchend', () => {
+        camOrbit.isDragging = false;
+        prevTouchDist = 0;
+      });
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvasContainer');
+      if (!container || !renderer || !camera) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. KINEMATICS RECALCULATION & UI SYNCHRONIZATION
+     * ============================================================================
+     */
+    function recomputeAndRender() {
+      const { l1, l2, l3 } = state;
+      const alpha1 = degToRad(state.alpha1Deg);
+      const alpha2 = degToRad(state.alpha2Deg);
+      const alpha3 = degToRad(state.alpha3Deg);
+
+      if (state.mode === 'IK') {
+        try {
+          const ik = inverse_kinematics_3dof_rrr(
+            state.targetX,
+            state.targetY,
+            state.targetZ,
+            l1,
+            l2,
+            l3,
+            alpha1,
+            alpha2,
+            alpha3
+          );
+          state.theta1 = ik.theta1;
+          state.theta2 = ik.theta2;
+          state.theta3 = ik.theta3;
+          state.isReachable = true;
+          state.errorMsg = '';
+
+          // Compute FK from solved angles
+          state.fkPositions = forward_kinematics_3dof_rrr(
+            state.theta1,
+            state.theta2,
+            state.theta3,
+            l1,
+            l2,
+            l3,
+            alpha1,
+            alpha2,
+            alpha3
+          );
+
+          // Validate against target
+          state.validation = validate_solution(
+            state.targetX,
+            state.targetY,
+            state.targetZ,
+            state.theta1,
+            state.theta2,
+            state.theta3,
+            l1,
+            l2,
+            l3,
+            alpha1,
+            alpha2,
+            alpha3
+          );
+
+          // Sync FK sliders/inputs so switching to FK mode starts seamlessly from current pose
+          syncFKControlsFromState();
+        } catch (err) {
+          state.isReachable = false;
+          state.errorMsg = err.message;
+          // Keep last valid fkPositions so arm stays rendered cleanly while target marker moves outside
+          if (!state.fkPositions) {
+            state.fkPositions = forward_kinematics_3dof_rrr(0, 0, 0, l1, l2, l3, alpha1, alpha2, alpha3);
+          }
+          state.validation = {
+            isValid: false,
+            error: NaN,
+            message: err.message,
+          };
+        }
+      } else {
+        // FK Mode: compute end-effector from joint angles
+        state.isReachable = true;
+        state.errorMsg = '';
+        state.fkPositions = forward_kinematics_3dof_rrr(
+          state.theta1,
+          state.theta2,
+          state.theta3,
+          l1,
+          l2,
+          l3,
+          alpha1,
+          alpha2,
+          alpha3
+        );
+        // Set target to match computed end-effector in FK mode
+        state.targetX = state.fkPositions.p3.x;
+        state.targetY = state.fkPositions.p3.y;
+        state.targetZ = state.fkPositions.p3.z;
+
+        state.validation = validate_solution(
+          state.targetX,
+          state.targetY,
+          state.targetZ,
+          state.theta1,
+          state.theta2,
+          state.theta3,
+          l1,
+          l2,
+          l3,
+          alpha1,
+          alpha2,
+          alpha3
+        );
+
+        // Sync IK target sliders/inputs
+        syncIKControlsFromState();
+      }
+
+      updateReadoutUI();
+      update3DScene();
+    }
+
+    function syncFKControlsFromState() {
+      const t1Deg = radToDeg(state.theta1);
+      const t2Deg = radToDeg(state.theta2);
+      const t3Deg = radToDeg(state.theta3);
+
+      document.getElementById('sliderTheta1').value = t1Deg.toFixed(2);
+      document.getElementById('inputTheta1').value = t1Deg.toFixed(2);
+      document.getElementById('sliderTheta2').value = t2Deg.toFixed(2);
+      document.getElementById('inputTheta2').value = t2Deg.toFixed(2);
+      document.getElementById('sliderTheta3').value = t3Deg.toFixed(2);
+      document.getElementById('inputTheta3').value = t3Deg.toFixed(2);
+    }
+
+    function syncIKControlsFromState() {
+      document.getElementById('sliderX').value = state.targetX.toFixed(2);
+      document.getElementById('inputX').value = state.targetX.toFixed(2);
+      document.getElementById('sliderY').value = state.targetY.toFixed(2);
+      document.getElementById('inputY').value = state.targetY.toFixed(2);
+      document.getElementById('sliderZ').value = state.targetZ.toFixed(2);
+      document.getElementById('inputZ').value = state.targetZ.toFixed(2);
+    }
+
+    function updateReadoutUI() {
+      // Joint Angles Readout
+      document.getElementById('outTheta1Rad').textContent = state.theta1.toFixed(4);
+      document.getElementById('outTheta1Deg').textContent = `${radToDeg(state.theta1).toFixed(2)}°`;
+      document.getElementById('outTheta2Rad').textContent = state.theta2.toFixed(4);
+      document.getElementById('outTheta2Deg').textContent = `${radToDeg(state.theta2).toFixed(2)}°`;
+      document.getElementById('outTheta3Rad').textContent = state.theta3.toFixed(4);
+      document.getElementById('outTheta3Deg').textContent = `${radToDeg(state.theta3).toFixed(2)}°`;
+
+      // Coordinates Readout
+      document.getElementById('outTargetX').textContent = state.targetX.toFixed(3);
+      document.getElementById('outTargetY').textContent = state.targetY.toFixed(3);
+      document.getElementById('outTargetZ').textContent = state.targetZ.toFixed(3);
+
+      if (state.fkPositions) {
+        const { p2, p3 } = state.fkPositions;
+        document.getElementById('outActualX').textContent = p3.x.toFixed(3);
+        document.getElementById('outActualY').textContent = p3.y.toFixed(3);
+        document.getElementById('outActualZ').textContent = p3.z.toFixed(3);
+
+        document.getElementById('outJ2X').textContent = p2.x.toFixed(3);
+        document.getElementById('outJ2Y').textContent = p2.y.toFixed(3);
+        document.getElementById('outJ2Z').textContent = p2.z.toFixed(3);
+      }
+
+      // Validation Badge & Error
+      const banner = document.getElementById('validationBanner');
+      const iconOk = document.getElementById('validationIconOk');
+      const iconErr = document.getElementById('validationIconErr');
+      const textEl = document.getElementById('validationText');
+      const errEl = document.getElementById('readoutError');
+
+      if (state.validation.isValid) {
+        banner.className =
+          'p-2.5 rounded-lg border text-xs font-medium flex items-start gap-2 bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300';
+        iconOk.classList.remove('hidden');
+        iconErr.classList.add('hidden');
+        textEl.textContent = state.validation.message;
+        errEl.textContent = `Err: ${state.validation.error.toExponential(2)}`;
+      } else {
+        banner.className =
+          'p-2.5 rounded-lg border text-xs font-medium flex items-start gap-2 bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300';
+        iconOk.classList.add('hidden');
+        iconErr.classList.remove('hidden');
+        textEl.textContent = state.validation.message;
+        errEl.textContent = Number.isNaN(state.validation.error)
+          ? 'Out of Reach'
+          : `Err: ${state.validation.error.toFixed(6)}`;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. EVENT BINDINGS
+     * ============================================================================
+     */
+    function bindSliderAndNumber(sliderId, inputId, stateKey, transform = (v) => v) {
+      const slider = document.getElementById(sliderId);
+      const input = document.getElementById(inputId);
+
+      slider.addEventListener('input', () => {
+        const val = parseFloat(slider.value);
+        if (!Number.isNaN(val)) {
+          input.value = val;
+          state[stateKey] = transform(val);
+          recomputeAndRender();
+        }
+      });
+
+      input.addEventListener('input', () => {
+        const val = parseFloat(input.value);
+        if (!Number.isNaN(val)) {
+          slider.value = val;
+          state[stateKey] = transform(val);
+          recomputeAndRender();
+        }
+      });
+    }
+
+    function bindDirectInput(inputId, stateKey, minVal = -Infinity) {
+      const input = document.getElementById(inputId);
+      input.addEventListener('input', () => {
+        let val = parseFloat(input.value);
+        if (!Number.isNaN(val)) {
+          if (val < minVal) val = minVal;
+          state[stateKey] = val;
+          recomputeAndRender();
+        }
+      });
+    }
+
+    function switchMode(newMode) {
+      state.mode = newMode;
+      const tabIK = document.getElementById('tabIK');
+      const tabFK = document.getElementById('tabFK');
+      const panelIK = document.getElementById('panelIK');
+      const panelFK = document.getElementById('panelFK');
+
+      const activeClasses = ['bg-white', 'dark:bg-slate-900', 'text-sky-600', 'dark:text-sky-400', 'shadow-sm'];
+      const inactiveClasses = ['text-slate-600', 'dark:text-slate-400', 'hover:text-slate-900', 'dark:hover:text-slate-200'];
+
+      if (newMode === 'IK') {
+        tabIK.classList.add(...activeClasses);
+        tabIK.classList.remove(...inactiveClasses);
+        tabFK.classList.remove(...activeClasses);
+        tabFK.classList.add(...inactiveClasses);
+        panelIK.classList.remove('hidden');
+        panelFK.classList.add('hidden');
+      } else {
+        tabFK.classList.add(...activeClasses);
+        tabFK.classList.remove(...inactiveClasses);
+        tabIK.classList.remove(...activeClasses);
+        tabIK.classList.add(...inactiveClasses);
+        panelFK.classList.remove('hidden');
+        panelIK.classList.add('hidden');
+      }
+      recomputeAndRender();
+    }
+
+    function resetToDefaults() {
+      state.l1 = DEFAULTS.l1;
+      state.l2 = DEFAULTS.l2;
+      state.l3 = DEFAULTS.l3;
+      state.alpha1Deg = DEFAULTS.alpha1Deg;
+      state.alpha2Deg = DEFAULTS.alpha2Deg;
+      state.alpha3Deg = DEFAULTS.alpha3Deg;
+      state.targetX = DEFAULTS.targetX;
+      state.targetY = DEFAULTS.targetY;
+      state.targetZ = DEFAULTS.targetZ;
+
+      document.getElementById('inputL1').value = DEFAULTS.l1;
+      document.getElementById('inputL2').value = DEFAULTS.l2;
+      document.getElementById('inputL3').value = DEFAULTS.l3;
+      document.getElementById('inputAlpha1').value = DEFAULTS.alpha1Deg;
+      document.getElementById('inputAlpha2').value = DEFAULTS.alpha2Deg;
+      document.getElementById('inputAlpha3').value = DEFAULTS.alpha3Deg;
+
+      syncIKControlsFromState();
+      switchMode('IK');
+    }
+
+    window.onload = function () {
+      initThreeJS();
+
+      // Bind IK target sliders & inputs
+      bindSliderAndNumber('sliderX', 'inputX', 'targetX');
+      bindSliderAndNumber('sliderY', 'inputY', 'targetY');
+      bindSliderAndNumber('sliderZ', 'inputZ', 'targetZ');
+
+      // Bind FK joint angle sliders & inputs (UI in degrees -> state in radians)
+      bindSliderAndNumber('sliderTheta1', 'inputTheta1', 'theta1', degToRad);
+      bindSliderAndNumber('sliderTheta2', 'inputTheta2', 'theta2', degToRad);
+      bindSliderAndNumber('sliderTheta3', 'inputTheta3', 'theta3', degToRad);
+
+      // Bind Robot Parameters
+      bindDirectInput('inputL1', 'l1', 0.05);
+      bindDirectInput('inputL2', 'l2', 0.05);
+      bindDirectInput('inputL3', 'l3', 0.05);
+      bindDirectInput('inputAlpha1', 'alpha1Deg');
+      bindDirectInput('inputAlpha2', 'alpha2Deg');
+      bindDirectInput('inputAlpha3', 'alpha3Deg');
+
+      // Mode Tabs
+      document.getElementById('tabIK').addEventListener('click', () => switchMode('IK'));
+      document.getElementById('tabFK').addEventListener('click', () => switchMode('FK'));
+
+      // Workspace Envelope Toggle
+      document.getElementById('toggleWorkspace').addEventListener('change', update3DScene);
+
+      // Reset Defaults
+      document.getElementById('btnReset').addEventListener('click', resetToDefaults);
+
+      // Reset 3D Camera View
+      document.getElementById('btnResetCam').addEventListener('click', () => {
+        camOrbit.spherical.set(4.2, Math.PI / 3.1, Math.PI / 4);
+        camOrbit.target.set(0.3, 0.9, 0.2);
+        updateCameraTransform();
+      });
+
+      // Light/Dark Theme Toggle
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+        updateSceneBackground();
+      });
+
+      // Initial computation & start animation loop
+      recomputeAndRender();
+      animate();
+    };
+  </script>
+</body>
+</html>
